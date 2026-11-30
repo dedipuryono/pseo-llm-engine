@@ -1,0 +1,13 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+---
+<BaseLayout title="About LLMMatrix — Local AI Hardware & VRAM Compatibility Reference" description="About LLMMatrix (llm.godedi.net), a deterministic VRAM footprint and inference speed reference for local LLM builders." canonical="https://llm.godedi.net/about/">
+  <div style="max-width:780px;margin:0 auto;padding:32px 20px;">
+    <h1>About LLMMatrix</h1>
+    <p><strong>LLMMatrix (llm.godedi.net)</strong> provides deterministic VRAM capacity checks, KV cache projections, and memory-bandwidth decode speed estimates so builders can verify whether an open-weight model fits their GPU before downloading multi-gigabyte weights.</p>
+    <div style="background:var(--card);border:1px solid var(--border);border-radius:12px;padding:22px;margin:20px 0;">
+      <h2 style="margin-top:0;">Physics-Based Sizing Over Guesswork</h2>
+      <p>Every entry accounts for quantized model weights, context window KV cache expansion (8K vs 32K), CUDA/Metal runtime overhead, and Mixture-of-Experts (MoE) active vs. total parameter splits.</p>
+    </div>
+  </div>
+</BaseLayout>

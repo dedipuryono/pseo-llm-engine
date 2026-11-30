@@ -3,139 +3,223 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import catalog from '../data/llm_catalog.json';
 
 export function getStaticPaths() {
-  return catalog.map((entry) => ({
-    params: { slug: entry.slug },
-    props: {
-      entry,
-      related: catalog.filter((c) => c.hw_slug === entry.hw_slug && c.slug !== entry.slug).slice(0, 6)
-    }
-  }));
+  return catalog.map((item) => ({ params: { slug: item.slug }, props: { item } }));
 }
 
-const { entry, related } = Astro.props;
-const amazonTag = import.meta.env.PUBLIC_AMAZON_TAG || 'godedi-20';
-const runpodUrl = import.meta.env.PUBLIC_RUNPOD_URL || 'https://www.runpod.io/console/gpu-cloud';
-const vastUrl = import.meta.env.PUBLIC_VAST_URL || 'https://cloud.vast.ai/';
-const amazonSearchUrl = `https://www.amazon.com/s?k=${encodeURIComponent(entry.amazon_query)}&tag=${amazonTag}`;
-const isCloud = entry.monetization_route === 'CLOUD_GPU_CTA';
-const statusColor = entry.verdict_code.startsWith('OPTIMAL') ? 'var(--green)' : entry.verdict_code === 'TIGHT_FIT_4K' ? 'var(--amber)' : 'var(--red)';
-const quantRows = [
-  { label: 'Q4_K_M (4-bit Recommended)', w: entry.vram_q4_km_gb },
-  { label: 'Q5_K_M (5-bit Balanced)', w: entry.vram_q5_km_gb },
-  { label: 'Q8_0 (8-bit Near-Lossless)', w: entry.vram_q8_0_gb },
-  { label: 'FP16 (Unquantized Weights)', w: entry.vram_fp16_gb },
-].map((r) => {
-  const tot = +(r.w + entry.kv_cache_8k_gb + 0.85).toFixed(2);
-  return { ...r, tot, fits: entry.vram_gb >= tot };
-});
+const { item } = Astro.props;
+const AMAZON_TAG = 'godedi-20';
+const gpuUrl = `https://www.amazon.com/s?k=${encodeURIComponent(item.amazon_query || item.hw_name)}&tag=${AMAZON_TAG}`;
+const psuUrl = `https://www.amazon.com/s?k=${encodeURIComponent(item.tdp_watts >= 300 ? '1000W ATX 3.1 PCIe 5.1 modular power supply' : '850W ATX 3.1 gold modular power supply')}&tag=${AMAZON_TAG}`;
+const ramUrl = `https://www.amazon.com/s?k=${encodeURIComponent('64GB DDR5 6000MHz RAM kit desktop AI')}&tag=${AMAZON_TAG}`;
+const nvmeUrl = `https://www.amazon.com/s?k=${encodeURIComponent('2TB PCIe Gen4 NVMe SSD 7000MB/s')}&tag=${AMAZON_TAG}`;
+
+const otherModelsOnHw = catalog.filter((c) => c.hw_slug === item.hw_slug && c.slug !== item.slug).slice(0, 4);
+const otherHwForModel = catalog.filter((c) => c.model_slug === item.model_slug && c.slug !== item.slug).slice(0, 4);
+
+const fitsCleanly = item.total_req_8k_q4_gb <= item.vram_gb;
+const faq1 = `Can the ${item.hw_name} (${item.vram_gb}GB VRAM) run ${item.model_name}?`;
+const ans1 = `${item.verdict_label}. At ${item.recommended_quant} quantization with an 8K context window, ${item.model_name} requires ${item.total_req_8k_q4_gb} GB total memory on the ${item.hw_name} (${item.vram_gb} GB available), delivering an estimated ${item.est_tokens_per_sec} tokens/sec.`;
+
+const faq2 = `How many tokens per second does ${item.model_name} get on ${item.hw_name}?`;
+const ans2 = `Driven by the ${item.hw_name}'s ${item.bandwidth_gbs} GB/s memory bandwidth, ${item.model_name} achieves approximately ${item.est_tokens_per_sec} tokens/sec during single-stream decode using ${item.recommended_quant} (${item.gpu_layers_offload}).`;
+
+const faq3 = `How much VRAM is needed for 32K context on ${item.model_name}?`;
+const ans3 = `Increasing context from 8K (${item.kv_cache_8k_gb} GB KV cache) to 32K raises the KV cache footprint to ${item.kv_cache_32k_gb} GB. Enabling Flash Attention and q8_0 KV cache quantization is recommended to prevent PCIe system-RAM spillover.`;
+
+const faq4 = `Is ${item.model_name} a Dense or Mixture-of-Experts (MoE) model?`;
+const ans4 = item.is_moe
+  ? `${item.model_name} uses a Mixture-of-Experts (MoE) architecture with ${item.total_params_b}B total parameters and ${item.active_params_b}B active parameters per token—requiring VRAM for all ${item.total_params_b}B weights while decoding at ${item.active_params_b}B speed.`
+  : `${item.model_name} is a dense transformer model with ${item.total_params_b}B parameters, reading 100% of active weights per generated token.`;
+
 const faqSchema = {
   "@context": "https://schema.org",
   "@type": "FAQPage",
   "mainEntity": [
-    { "@type": "Question", "name": `Can ${entry.hw_name} run ${entry.model_name} locally?`, "acceptedAnswer": { "@type": "Answer", "text": entry.direct_answer_capsule } },
-    { "@type": "Question", "name": `How much VRAM does ${entry.model_name} need at Q4_K_M?`, "acceptedAnswer": { "@type": "Answer", "text": `${entry.model_name} uses ${entry.vram_q4_km_gb} GB for Q4_K_M weights plus ${entry.kv_cache_8k_gb} GB KV-cache at 8K context (${entry.total_req_8k_q4_gb} GB total).` } }
+    { "@type": "Question", "name": faq1, "acceptedAnswer": { "@type": "Answer", "text": ans1 } },
+    { "@type": "Question", "name": faq2, "acceptedAnswer": { "@type": "Answer", "text": ans2 } },
+    { "@type": "Question", "name": faq3, "acceptedAnswer": { "@type": "Answer", "text": ans3 } },
+    { "@type": "Question", "name": faq4, "acceptedAnswer": { "@type": "Answer", "text": ans4 } }
   ]
 };
 ---
-<BaseLayout title={`Can ${entry.hw_name} Run ${entry.model_name}? VRAM & Tokens/Sec`} description={entry.direct_answer_capsule} canonicalPath={`/${entry.slug}/`}>
-  <script type="application/ld+json" set:html={JSON.stringify(faqSchema)} />
-  <nav style="font-size:0.85rem;color:var(--muted);margin-bottom:1rem;"><a href="/">All Benchmarks</a> &rsaquo; {entry.hw_vendor} &rsaquo; {entry.model_family}</nav>
+<BaseLayout
+  title={`Can ${item.hw_name} Run ${item.model_name}? VRAM, Tokens/Sec & CLI Guide | LLMMatrix`}
+  description={item.direct_answer_capsule || ans1}
+  canonical={`https://llm.godedi.net/${item.slug}/`}
+  schema={faqSchema}
+>
+  <style>
+    .wrap { max-width:940px; margin:0 auto; padding:28px 20px 20px; }
+    .crumb { font-size:0.85rem; color:var(--muted); margin-bottom:12px; }
+    .crumb a { color:var(--accent); text-decoration:none; }
+    h1 { font-size:clamp(1.55rem,3vw,2.15rem); margin:0 0 12px; line-height:1.25; }
+    .capsule { background:rgba(56,189,248,0.08); border-left:4px solid var(--accent); padding:15px 18px; border-radius:8px; margin:16px 0 20px; font-size:0.96rem; }
+    .quick-strip { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px; margin:20px 0; }
+    .q-card { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:14px; }
+    .q-label { font-size:0.75rem; text-transform:uppercase; letter-spacing:0.04em; color:var(--muted); margin-bottom:4px; }
+    .q-val { font-size:0.98rem; font-weight:700; color:var(--text); }
+    .box { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:20px; margin:20px 0; overflow-x:auto; }
+    table { width:100%; border-collapse:collapse; margin-top:8px; min-width:540px; }
+    th, td { text-align:left; padding:12px 10px; border-bottom:1px solid var(--border); font-size:0.94rem; }
+    th { color:var(--muted); font-weight:600; }
+    pre { background:#080b12; border:1px solid #1e293b; border-radius:8px; padding:12px 14px; overflow-x:auto; font-size:0.86rem; color:#e2e8f0; margin:8px 0 14px; }
+    .cta-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); gap:12px; margin:22px 0 8px; }
+    .btn { display:flex; align-items:center; justify-content:center; text-align:center; padding:15px 16px; border-radius:10px; font-weight:700; text-decoration:none; font-size:0.94rem; }
+    .btn-primary { background:var(--green); color:#052e16; }
+    .btn-amber { background:var(--amber); color:#1c1917; }
+    .btn-secondary { background:#1e293b; color:var(--text); border:1px solid #334155; }
+    .btn:hover { filter:brightness(1.07); }
+    .link-note { text-align:center; font-size:0.78rem; color:var(--muted); margin:0 0 22px; }
+    .faq-item { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:16px 18px; margin-bottom:12px; }
+    .faq-q { font-weight:700; color:var(--text); margin:0 0 6px; font-size:0.98rem; }
+    .faq-a { color:var(--muted); margin:0; font-size:0.92rem; }
+    .rel-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(205px,1fr)); gap:12px; margin-top:12px; }
+    .rel-card { background:var(--card); border:1px solid var(--border); padding:14px; border-radius:10px; text-decoration:none; color:var(--text); font-size:0.9rem; }
+    .rel-card:hover { border-color:var(--accent); }
+  </style>
 
-  <section class="card">
-    <div style={`display:inline-block;padding:0.25rem 0.7rem;border-radius:999px;font-size:0.8rem;font-weight:700;background:rgba(255,255,255,0.06);color:${statusColor};margin-bottom:0.6rem;`}>{entry.verdict_label}</div>
-    <h1 style="margin:0 0 0.75rem;font-size:1.75rem;">Can {entry.hw_name} Run {entry.model_name}?</h1>
-    <p style="font-size:1.05rem;background:#0b0f17;border-left:4px solid var(--accent);padding:0.9rem 1rem;border-radius:6px;margin:0 0 1.25rem;">{entry.direct_answer_capsule}</p>
-    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:0.85rem;">
-      <div style="background:#0b0f17;padding:0.85rem;border-radius:8px;border:1px solid var(--border);"><div style="font-size:0.78rem;color:var(--muted);">8K Context (Q4_K_M)</div><div style="font-size:1.3rem;font-weight:800;">{entry.total_req_8k_q4_gb} GB</div></div>
-      <div style="background:#0b0f17;padding:0.85rem;border-radius:8px;border:1px solid var(--border);"><div style="font-size:0.78rem;color:var(--muted);">Available GPU VRAM</div><div style="font-size:1.3rem;font-weight:800;">{entry.vram_gb} GB</div></div>
-      <div style="background:#0b0f17;padding:0.85rem;border-radius:8px;border:1px solid var(--border);"><div style="font-size:0.78rem;color:var(--muted);">Est. Generation Speed</div><div style="font-size:1.3rem;font-weight:800;">{entry.est_tokens_per_sec > 0 ? `${entry.est_tokens_per_sec} tok/s` : 'OOM / Offload'}</div></div>
-      <div style="background:#0b0f17;padding:0.85rem;border-radius:8px;border:1px solid var(--border);"><div style="font-size:0.78rem;color:var(--muted);">Recommended Precision</div><div style="font-size:1.1rem;font-weight:700;">{entry.recommended_quant}</div></div>
-    </div>
-  </section>
+  <div class="wrap">
+    <div class="crumb"><a href="/">Home</a> / {item.hw_vendor} / {item.hw_name} × {item.model_name}</div>
+    <h1>Can {item.hw_name} Run {item.model_name}? VRAM & Speed Benchmark</h1>
 
-  <section class="card" id="ctxCalculator" data-weight={entry.vram_q4_km_gb} data-kv8k={entry.kv_cache_8k_gb} data-vram={entry.vram_gb} data-runpod={runpodUrl} data-vast={vastUrl}>
-    <h2 style="margin-top:0;font-size:1.2rem;">Interactive Context Length &amp; KV-Cache Calculator</h2>
-    <div style="display:flex;flex-wrap:wrap;gap:0.5rem;margin-bottom:1rem;">
-      {[4096, 8192, 16384, 32768, 65536].map((ctx) => (
-        <button type="button" class="ctx-btn" data-ctx={ctx} style={`padding:0.45rem 0.9rem;border-radius:6px;border:1px solid var(--border);background:${ctx === 8192 ? 'var(--accent)' : '#0b0f17'};color:${ctx === 8192 ? '#0b0f17' : 'var(--text)'};font-weight:700;cursor:pointer;`}>{ctx / 1024}K Context</button>
-      ))}
+    <div class="capsule">
+      <strong>Verdict ({item.verdict_label}):</strong> {item.direct_answer_capsule || ans1}
     </div>
-    <div id="ctxResult" style="background:#0b0f17;padding:0.85rem 1rem;border-radius:8px;border:1px solid var(--border);font-size:0.95rem;">
-      At <strong>8K context</strong>: {entry.vram_q4_km_gb} GB weights + {entry.kv_cache_8k_gb} GB KV-cache + 0.85 GB OS = <strong>{entry.total_req_8k_q4_gb} GB</strong> ({entry.vram_gb >= entry.total_req_8k_q4_gb ? 'Fits in VRAM' : 'Exceeds VRAM'}).
-    </div>
-  </section>
 
-  <section class="card" style={`border-color:${isCloud ? 'var(--accent)' : 'var(--green)'};`}>
-    {isCloud ? (
-      <div>
-        <h2 style="margin-top:0;font-size:1.2rem;">Run {entry.model_name} Without Out-of-Memory Errors</h2>
-        <p style="color:var(--muted);">Your <strong>{entry.hw_name} ({entry.vram_gb} GB)</strong> lacks sufficient VRAM for 8K inference. Spin up an on-demand <strong>{entry.cloud_gpu_equivalent}</strong> cloud GPU:</p>
-        <div style="display:flex;flex-wrap:wrap;gap:0.75rem;margin-top:0.85rem;">
-          <a href={runpodUrl} target="_blank" rel="nofollow noopener" style="background:var(--accent);color:#0b0f17;font-weight:800;padding:0.7rem 1.15rem;border-radius:8px;">Deploy on RunPod Cloud GPU &rarr;</a>
-          <a href={vastUrl} target="_blank" rel="nofollow noopener" style="background:#1e293b;color:var(--text);font-weight:700;padding:0.7rem 1.15rem;border-radius:8px;border:1px solid var(--border);">Compare Vast.ai Spot GPUs &rarr;</a>
-          <a href="https://pricing.godedi.net/" target="_blank" rel="noopener" style="background:#0b0f17;color:var(--accent);font-weight:700;padding:0.7rem 1.15rem;border-radius:8px;border:1px solid var(--border);">API vs. GPU Calculator</a>
-        </div>
+    <div class="quick-strip">
+      <div class="q-card">
+        <div class="q-label">Compatibility Verdict</div>
+        <div class="q-val" style={`color:${fitsCleanly ? '#22c55e' : '#f59e0b'};`}>{item.verdict_label}</div>
       </div>
-    ) : (
-      <div>
-        <h2 style="margin-top:0;font-size:1.2rem;">Hardware &amp; Deployment Options for {entry.hw_name}</h2>
-        <p style="color:var(--muted);">Your <strong>{entry.hw_name}</strong> runs {entry.model_name} locally at ~<strong>{entry.est_tokens_per_sec} tokens/sec</strong>.</p>
-        <div style="display:flex;flex-wrap:wrap;gap:0.75rem;margin-top:0.85rem;">
-          <a href={amazonSearchUrl} target="_blank" rel="nofollow sponsored noopener" style="background:var(--green);color:#0b0f17;font-weight:800;padding:0.7rem 1.15rem;border-radius:8px;">Check {entry.hw_name} Price on Amazon &rarr;</a>
-          <a href="https://pricing.godedi.net/" target="_blank" rel="noopener" style="background:#1e293b;color:var(--text);font-weight:700;padding:0.7rem 1.15rem;border-radius:8px;border:1px solid var(--border);">Compare Local vs. Cloud API Cost &rarr;</a>
-        </div>
-          <p style="margin:0.85rem 0 0;font-size:0.84rem;color:var(--muted);">Need 32K+ context or zero upfront hardware cost? Spin up an on-demand GPU on <a href={runpodUrl} target="_blank" rel="nofollow noopener">RunPod</a> or <a href={vastUrl} target="_blank" rel="nofollow noopener">Vast.ai</a>.</p>
+      <div class="q-card">
+        <div class="q-label">8K Context Footprint (Q4)</div>
+        <div class="q-val">{item.total_req_8k_q4_gb} GB / {item.vram_gb} GB</div>
       </div>
-    )}
-  </section>
+      <div class="q-card">
+        <div class="q-label">Estimated Decode Speed</div>
+        <div class="q-val" style="color:#38bdf8;">~{item.est_tokens_per_sec} tokens/sec</div>
+      </div>
+      <div class="q-card">
+        <div class="q-label">Best Quantization</div>
+        <div class="q-val">{item.recommended_quant}</div>
+      </div>
+    </div>
 
-  <section class="card">
-    <h2 style="margin-top:0;font-size:1.2rem;">VRAM Requirements by Quantization Level</h2>
-    <table style="width:100%;border-collapse:collapse;font-size:0.92rem;">
-      <thead><tr style="border-bottom:1px solid var(--border);text-align:left;color:var(--muted);"><th style="padding:0.55rem;">Format</th><th style="padding:0.55rem;">Weights</th><th style="padding:0.55rem;">Total (8K)</th><th style="padding:0.55rem;">Fits?</th></tr></thead>
-      <tbody>
-        {quantRows.map((row) => (
-          <tr style="border-bottom:1px solid var(--border);">
-            <td style="padding:0.55rem;font-weight:600;">{row.label}</td>
-            <td style="padding:0.55rem;">{row.w} GB</td>
-            <td style="padding:0.55rem;">{row.tot} GB</td>
-            <td style={`padding:0.55rem;font-weight:700;color:${row.fits ? 'var(--green)' : 'var(--red)'};`}>{row.fits ? 'Yes' : 'No (OOM)'}</td>
+    <div class="box">
+      <h2 style="margin-top:0;font-size:1.15rem;">VRAM Footprint & Hardware Bandwidth Breakdown</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Metric / Precision Tier</th>
+            <th>Calculated Requirement</th>
+            <th>Hardware & Inference Impact</th>
           </tr>
-        ))}
-      </tbody>
-    </table>
-    <h3 style="margin-top:1.4rem;font-size:1.05rem;">Ready-to-Run CLI Commands</h3>
-    <pre style="background:#0b0f17;padding:0.75rem;border-radius:8px;border:1px solid var(--border);overflow-x:auto;"><code>{entry.cli_ollama_cmd}</code></pre>
-    <pre style="background:#0b0f17;padding:0.75rem;border-radius:8px;border:1px solid var(--border);overflow-x:auto;"><code>{entry.cli_llamacpp_cmd}</code></pre>
-  </section>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Q4_K_M Weights + 8K KV Cache</strong></td>
+            <td style="color:#22c55e;font-weight:700;">{item.total_req_8k_q4_gb} GB Total</td>
+            <td>Includes {item.vram_q4_km_gb} GB weights + {item.kv_cache_8k_gb} GB 8K KV cache + runtime buffer</td>
+          </tr>
+          <tr>
+            <td><strong>Q5_K_M / Q8_0 Weights Only</strong></td>
+            <td><strong>{item.vram_q5_km_gb} GB / {item.vram_q8_0_gb} GB</strong></td>
+            <td>Higher precision options if VRAM headroom exceeds 24–32 GB</td>
+          </tr>
+          <tr>
+            <td><strong>FP16 Unquantized Weights</strong></td>
+            <td><strong>{item.vram_fp16_gb} GB</strong></td>
+            <td>Full 16-bit reference footprint ({item.total_params_b}B total / {item.active_params_b}B active)</td>
+          </tr>
+          <tr>
+            <td><strong>32K Long-Context KV Cache</strong></td>
+            <td><strong>{item.kv_cache_32k_gb} GB</strong></td>
+            <td>Enable Flash Attention + q8_0 KV cache to cut context RAM in half</td>
+          </tr>
+          <tr>
+            <td><strong>GPU Layer Offload Strategy</strong></td>
+            <td><strong>{item.gpu_layers_offload}</strong></td>
+            <td>Cloud equivalent: {item.cloud_gpu_equivalent}</td>
+          </tr>
+          <tr>
+            <td><strong>{item.hw_name} Bandwidth & TDP</strong></td>
+            <td><strong>{item.bandwidth_gbs} GB/s • {item.tdp_watts}W TDP</strong></td>
+            <td>Decode throughput ceiling: ~{item.est_tokens_per_sec} tokens/sec</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
 
-  {related.length > 0 && (
-    <section class="card">
-      <h2 style="margin-top:0;font-size:1.15rem;">More LLM Benchmarks for {entry.hw_name}</h2>
-      <ul style="margin:0;padding-left:1.2rem;">
-        {related.map((r) => (<li style="margin-bottom:0.4rem;"><a href={`/${r.slug}/`}>{r.hw_name} + {r.model_name}</a> &mdash; <span style="color:var(--muted);">{r.verdict_label} ({r.total_req_8k_q4_gb} GB)</span></li>))}
-      </ul>
+    <div class="box">
+      <h2 style="margin-top:0;font-size:1.12rem;">Ready-to-Run Local CLI Commands</h2>
+      <div style="font-size:0.85rem;color:#9ca3af;">Ollama Command:</div>
+      <pre><code>{item.cli_ollama_cmd}</code></pre>
+      <div style="font-size:0.85rem;color:#9ca3af;">llama.cpp Server Command:</div>
+      <pre><code>{item.cli_llamacpp_cmd}</code></pre>
+    </div>
+
+    <div class="cta-grid">
+      <a class="btn btn-primary" href={gpuUrl} target="_blank" rel="nofollow sponsored noopener">
+        Check {item.hw_name} Pricing & Availability on Amazon →
+      </a>
+      <a class="btn btn-amber" href={psuUrl} target="_blank" rel="nofollow sponsored noopener">
+        Check ATX 3.1 Modular PSU for {item.tdp_watts}W GPU on Amazon →
+      </a>
+      <a class="btn btn-secondary" href={ramUrl} target="_blank" rel="nofollow sponsored noopener">
+        Check 64GB DDR5 System RAM for Layer Offload on Amazon →
+      </a>
+      <a class="btn btn-secondary" href={nvmeUrl} target="_blank" rel="nofollow sponsored noopener">
+        Check 2TB Gen4 NVMe SSD for Model Weights on Amazon →
+      </a>
+    </div>
+    <p class="link-note">Paid affiliate links — as an Amazon Associate, LLMMatrix earns from qualifying purchases.</p>
+
+    <section style="margin-top:32px;">
+      <h2 style="font-size:1.15rem;">Frequently Asked Questions — {item.hw_name} & {item.model_name}</h2>
+      <div class="faq-item">
+        <p class="faq-q">{faq1}</p>
+        <p class="faq-a">{ans1}</p>
+      </div>
+      <div class="faq-item">
+        <p class="faq-q">{faq2}</p>
+        <p class="faq-a">{ans2}</p>
+      </div>
+      <div class="faq-item">
+        <p class="faq-q">{faq3}</p>
+        <p class="faq-a">{ans3}</p>
+      </div>
+      <div class="faq-item">
+        <p class="faq-q">{faq4}</p>
+        <p class="faq-a">{ans4}</p>
+      </div>
     </section>
-  )}
 
-  <script>
-    const box = document.getElementById('ctxCalculator');
-    const out = document.getElementById('ctxResult');
-    const btns = Array.from(document.querySelectorAll('.ctx-btn')) as HTMLButtonElement[];
-    if (box && out) {
-      const weight = parseFloat(box.dataset.weight || '0');
-      const kv8k = parseFloat(box.dataset.kv8k || '0');
-      const vram = parseFloat(box.dataset.vram || '0');
-      const rp = box.dataset.runpod || 'https://www.runpod.io/console/gpu-cloud';
-      const va = box.dataset.vast || 'https://cloud.vast.ai/';
-      btns.forEach((btn) => btn.addEventListener('click', () => {
-        const ctx = parseInt(btn.dataset.ctx || '8192', 10);
-        btns.forEach((b) => { b.style.background = b === btn ? 'var(--accent)' : '#0b0f17'; b.style.color = b === btn ? '#0b0f17' : 'var(--text)'; });
-        const kv = +(kv8k * (ctx / 8192)).toFixed(2);
-        const total = +(weight + kv + 0.85).toFixed(2);
-        const ok = vram >= total;
-        out.innerHTML = `At <strong>${ctx / 1024}K context</strong>: ${weight} GB weights + ${kv} GB KV-cache + 0.85 GB OS = <strong>${total} GB</strong> (<span style="color:${ok ? 'var(--green)' : 'var(--red)'};font-weight:700;">${ok ? 'Fits in VRAM' : `Exceeds VRAM &mdash; run on <a href="${rp}" target="_blank" rel="nofollow noopener" style="color:var(--accent);text-decoration:underline;">RunPod</a> / <a href="${va}" target="_blank" rel="nofollow noopener" style="color:var(--accent);text-decoration:underline;">Vast.ai</a> or lower context`}</span>).`;
-      }));
-    }
-  </script>
+    {otherModelsOnHw.length > 0 && (
+      <section style="margin-top:32px;">
+        <h2 style="font-size:1.1rem;">More Models Tested on {item.hw_name} ({item.vram_gb}GB)</h2>
+        <div class="rel-grid">
+          {otherModelsOnHw.map((r) => (
+            <a class="rel-card" href={`/${r.slug}/`}>
+              <strong>{r.model_name}</strong><br />
+              <span style="color:#9ca3af;font-size:0.82rem;">{r.verdict_label} • ~{r.est_tokens_per_sec} tok/s</span>
+            </a>
+          ))}
+        </div>
+      </section>
+    )}
+
+    {otherHwForModel.length > 0 && (
+      <section style="margin-top:26px;">
+        <h2 style="font-size:1.1rem;">Other GPUs Benchmarked with {item.model_name}</h2>
+        <div class="rel-grid">
+          {otherHwForModel.map((r) => (
+            <a class="rel-card" href={`/${r.slug}/`}>
+              <strong>{r.hw_name} ({r.vram_gb}GB)</strong><br />
+              <span style="color:#9ca3af;font-size:0.82rem;">{r.verdict_label} • ~{r.est_tokens_per_sec} tok/s</span>
+            </a>
+          ))}
+        </div>
+      </section>
+    )}
+  </div>
 </BaseLayout>

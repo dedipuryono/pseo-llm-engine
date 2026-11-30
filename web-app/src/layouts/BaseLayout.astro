@@ -1,102 +1,87 @@
 ---
-interface Props {
-  title: string;
-  description: string;
-  canonicalPath?: string;
-}
-
-const { title, description, canonicalPath = '/' } = Astro.props;
-const canonicalURL = new URL(canonicalPath, Astro.site);
+interface Props { title: string; description: string; canonical?: string; canonicalUrl?: string; schema?: object; }
+const { title, description, canonical, canonicalUrl, schema } = Astro.props;
+const finalCanonical = canonical || canonicalUrl || Astro.url.href;
 ---
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <meta name="theme-color" content="#0b0f17" />
-    <title>{title}</title>
-    <meta name="description" content={description} />
-    <link rel="canonical" href={canonicalURL} />
-    <style is:global>
-      :root {
-        --bg: #0b0f17;
-        --card: #131a26;
-        --border: #233047;
-        --text: #e6edf7;
-        --muted: #93a4bf;
-        --accent: #38bdf8;
-        --green: #22c55e;
-        --amber: #f59e0b;
-        --red: #ef4444;
-      }
-      * { box-sizing: border-box; }
-      body {
-        margin: 0;
-        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-        background: var(--bg);
-        color: var(--text);
-        line-height: 1.6;
-      }
-      a { color: var(--accent); text-decoration: none; }
-      a:hover { text-decoration: underline; }
-      .disclosure {
-        background: #0f1622;
-        border-bottom: 1px solid var(--border);
-        color: var(--muted);
-        font-size: 0.78rem;
-        padding: 0.45rem 1rem;
-        text-align: center;
-      }
-      header {
-        border-bottom: 1px solid var(--border);
-        padding: 1rem 1.5rem;
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: space-between;
-        align-items: center;
-        gap: 1rem;
-        max-width: 1120px;
-        margin: 0 auto;
-      }
-      .brand { font-weight: 800; font-size: 1.15rem; color: var(--text); letter-spacing: -0.02em; }
-      .brand span { color: var(--accent); }
-      nav { display: flex; gap: 1.25rem; font-size: 0.9rem; }
-      main { max-width: 1120px; margin: 0 auto; padding: 1.75rem 1.25rem 3.5rem; }
-      .card {
-        background: var(--card);
-        border: 1px solid var(--border);
-        border-radius: 12px;
-        padding: 1.35rem;
-        margin-bottom: 1.25rem;
-      }
-      footer {
-        border-top: 1px solid var(--border);
-        color: var(--muted);
-        font-size: 0.85rem;
-        padding: 2rem 1.25rem;
-        text-align: center;
-      }
-    </style>
-  </head>
-  <body>
-    <div class="disclosure">
-      Disclosure: As an Amazon Associate and cloud infrastructure partner, GoDedi Labs earns from qualifying purchases and referrals at no extra cost to you.
-    </div>
-    <header>
-      <a class="brand" href="/">LLM<span>VRAM</span>.godedi.net</a>
-      <nav>
-        <a href="/">Compatibility Matrix</a>
-        <a href="/methodology/">VRAM Methodology</a>
-        <a href="https://pricing.godedi.net/" target="_blank" rel="noopener">API Cost Calculator</a>
-        <a href="https://godedi.net/" target="_blank" rel="noopener">GoDedi Blog</a>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{title}</title>
+  <meta name="description" content={description} />
+  <link rel="canonical" href={finalCanonical} />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <meta name="theme-color" content="#0b0f19" />
+  {schema && <script type="application/ld+json" set:html={JSON.stringify(schema)} />}
+  <style is:global>
+    :root { --bg:#0b0f19; --card:#111827; --border:#1f2937; --text:#f3f4f6; --muted:#9ca3af; --accent:#38bdf8; --green:#22c55e; --amber:#f59e0b; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); line-height:1.65; display:flex; flex-direction:column; min-height:100vh; }
+    .disclosure-bar { background:#0f172a; border-bottom:1px solid #1e293b; color:#cbd5e1; font-size:0.78rem; text-align:center; padding:7px 14px; }
+    .disclosure-bar a { color:var(--accent); text-decoration:underline; }
+    .site-header { border-bottom:1px solid var(--border); background:rgba(11,15,25,0.92); }
+    .header-inner { max-width:1060px; margin:0 auto; padding:16px 20px; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px; }
+    .brand { display:inline-flex; align-items:center; gap:9px; color:var(--text); text-decoration:none; font-weight:800; font-size:1.15rem; }
+    .nav-links { display:flex; flex-wrap:wrap; gap:18px; }
+    .nav-links a { color:var(--muted); text-decoration:none; font-size:0.9rem; font-weight:500; }
+    .nav-links a:hover { color:var(--accent); }
+    main { flex:1; }
+    .site-footer { border-top:1px solid var(--border); background:#080b12; margin-top:56px; padding:36px 20px 28px; color:var(--muted); font-size:0.85rem; }
+    .footer-inner { max-width:1060px; margin:0 auto; }
+    .footer-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:24px; padding-bottom:24px; border-bottom:1px solid var(--border); }
+    .footer-title { color:var(--text); font-weight:700; font-size:0.95rem; margin:0 0 10px; }
+    .footer-list { list-style:none; padding:0; margin:0; display:flex; flex-direction:column; gap:8px; }
+    .footer-list a { color:var(--muted); text-decoration:none; }
+    .footer-list a:hover { color:var(--accent); }
+    .footer-bottom { padding-top:18px; display:flex; flex-direction:column; gap:8px; font-size:0.8rem; color:#6b7280; }
+  </style>
+</head>
+<body>
+  <div class="disclosure-bar" role="note">
+    <strong>Affiliate Disclosure:</strong> As an Amazon Associate, LLMMatrix earns from qualifying hardware purchases at zero extra cost to you. <a href="/affiliate-disclosure/">Learn more</a>.
+  </div>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="/">LLMMatrix <span style="color:#38bdf8;">.godedi</span></a>
+      <nav class="nav-links">
+        <a href="/">VRAM & Speed Matrix</a>
+        <a href="/methodology/">Calculation Methodology</a>
+        <a href="/about/">About Us</a>
+        <a href="/contact/">Contact</a>
       </nav>
-    </header>
-    <main>
-      <slot />
-    </main>
-    <footer>
-      <p>Deterministic Local LLM VRAM & Token Throughput Matrix by <strong>GoDedi Labs</strong> &bull; <a href="/methodology/">Calculation Formula</a> &bull; <a href="https://pricing.godedi.net/">LLM API Pricing Tool</a></p>
-    </footer>
-  </body>
+    </div>
+  </header>
+  <main><slot /></main>
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <div class="footer-grid">
+        <div>
+          <div class="footer-title">LLMMatrix .godedi</div>
+          <p style="margin:0;">Deterministic VRAM footprint, KV cache overhead, and tokens-per-second compatibility matrix for local AI inference across consumer GPUs and Apple Silicon.</p>
+        </div>
+        <div>
+          <div class="footer-title">Benchmark Reference</div>
+          <ul class="footer-list">
+            <li><a href="/">GPU × Model Compatibility Matrix</a></li>
+            <li><a href="/methodology/">VRAM & Bandwidth Methodology</a></li>
+            <li><a href="/about/">About Us</a></li>
+            <li><a href="/contact/">Contact & Hardware Requests</a></li>
+          </ul>
+        </div>
+        <div>
+          <div class="footer-title">Compliance & Legal</div>
+          <ul class="footer-list">
+            <li><a href="/affiliate-disclosure/">Amazon Affiliate Disclosure</a></li>
+            <li><a href="/privacy-policy/">Privacy Policy</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <div><strong>Amazon Associate Statement:</strong> As an Amazon Associate, LLMMatrix (llm.godedi.net) earns from qualifying purchases. Benchmark estimates reflect GGUF/EXL2 quantization and memory bandwidth physics.</div>
+        <div>© {new Date().getFullYear()} LLMMatrix — A GoDedi Digital Reference Property.</div>
+      </div>
+    </div>
+  </footer>
+</body>
 </html>
